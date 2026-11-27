@@ -1344,23 +1344,16 @@ details[open] summary::before{transform:rotate(90deg)}
         renderOverall();
       } catch (err) {
         console.error('File create error:', err);
-        // Try to get validation details from response
+        // Use already-parsed error data from apiFetch
         let msg = err.message;
-        if (err.response) {
-          try {
-            console.log('Error response status:', err.response.status);
-            console.log('Error response headers:', err.response.headers);
-            const body = await err.response.json();
-            console.log('Error response body:', body);
-            if (body.details) {
-              msg = body.details.map(d => `${d.field}: ${d.message}`).join(', ');
-            } else if (body.error) {
-              msg = body.error;
-            } else if (body.details && Array.isArray(body.details)) {
-              msg = body.details.map(d => `${d.field || 'field'}: ${d.message || d.msg || 'invalid'}`).join(', ');
-            }
-          } catch (e) {
-            console.error('Error parsing validation response:', e);
+        if (err.data) {
+          console.log('Error data:', err.data);
+          if (err.data.details) {
+            msg = err.data.details.map(d => `${d.field}: ${d.message}`).join(', ');
+          } else if (err.data.error) {
+            msg = err.data.error;
+          } else if (err.data.details && Array.isArray(err.data.details)) {
+            msg = err.data.details.map(d => `${d.field || 'field'}: ${d.message || d.msg || 'invalid'}`).join(', ');
           }
         }
         showToast(msg, 'error');
