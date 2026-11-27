@@ -1316,11 +1316,18 @@ details[open] summary::before{transform:rotate(90deg)}
     document.getElementById('fileForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       console.log('File form submit');
-      const fd = new FormData(e.target);
+      const form = e.target;
+      console.log('Form element:', form);
+      const fd = new FormData(form);
       const data = Object.fromEntries(fd);
       data.kw = data.kw ? parseFloat(data.kw) : null;
       delete data.id;
       console.log('Submitting file data:', data);
+
+      const submitBtn = form.querySelector('button[type="submit"]');
+      const originalBtnText = submitBtn.textContent;
+      submitBtn.disabled = true;
+      submitBtn.textContent = isEdit ? 'Saving…' : 'Creating…';
 
       try {
         if (isEdit) {
@@ -1335,6 +1342,10 @@ details[open] summary::before{transform:rotate(90deg)}
       } catch (err) {
         console.error('File create error:', err);
         showToast(err.message, 'error');
+      } finally {
+        const btn = form.querySelector('button[type="submit"]');
+        btn.disabled = false;
+        btn.textContent = isEdit ? 'Save' : 'Create';
       }
     });
   }
