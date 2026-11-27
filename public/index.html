@@ -1351,12 +1351,15 @@ details[open] summary::before{transform:rotate(90deg)}
         let msg = err.message;
         if (err.data) {
           console.log('Error data:', err.data);
-          if (err.data.details && Array.isArray(err.data.details)) {
+          if (err.data.details && Array.isArray(err.data.details) && err.data.details.length > 0) {
             console.log('Details array:', err.data.details);
-            msg = err.data.details.map(d => {
+            const detailMessages = err.data.details.map(d => {
               console.log('Detail item:', d);
-              return `${d.field}: ${d.message || d.msg || d.error || 'invalid'}`;
+              const field = d.field || d.path || d.param || 'field';
+              const message = d.message || d.msg || d.error || d.reason || 'invalid';
+              return `${field}: ${message}`;
             }).join(', ');
+            if (detailMessages) msg = detailMessages;
           } else if (err.data.details) {
             msg = JSON.stringify(err.data.details);
           } else if (err.data.error) {
