@@ -1243,11 +1243,13 @@ details[open] summary::before{transform:rotate(90deg)}
   }
 
   async function openFileModal(fileId = null) {
+    console.log('openFileModal called, fileId:', fileId);
     const isEdit = !!fileId;
     let file = null;
     if (isEdit) {
       const res = await apiGet('/files/' + fileId);
       file = res.file || res;
+      console.log('Edit mode, file:', file);
     }
 
     openModal(`
@@ -1313,10 +1315,12 @@ details[open] summary::before{transform:rotate(90deg)}
 
     document.getElementById('fileForm').addEventListener('submit', async (e) => {
       e.preventDefault();
+      console.log('File form submit');
       const fd = new FormData(e.target);
       const data = Object.fromEntries(fd);
       data.kw = data.kw ? parseFloat(data.kw) : null;
       delete data.id;
+      console.log('Submitting file data:', data);
 
       try {
         if (isEdit) {
@@ -1329,6 +1333,7 @@ details[open] summary::before{transform:rotate(90deg)}
         closeModal();
         renderOverall();
       } catch (err) {
+        console.error('File create error:', err);
         showToast(err.message, 'error');
       }
     });
