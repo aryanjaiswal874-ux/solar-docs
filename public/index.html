@@ -1386,9 +1386,9 @@ details[open] summary::before{transform:rotate(90deg)}
       case 'newfile': openFileModal(); break;
       case 'newupdate': showToast('Add update - implement'); break;
       case 'closeModal': closeModal(); break;
-      case 'viewFile': showToast('View file - implement'); break;
-      case 'editFile': openFileModal(target.dataset.id); break;
-      case 'deleteFile': deleteFile(target.dataset.id); break;
+      case 'viewFile': { console.log('viewFile clicked, id:', target.dataset.id); showToast('View file - implement'); break; }
+      case 'editFile': { console.log('editFile clicked, id:', target.dataset.id); openFileModal(target.dataset.id); break; }
+      case 'deleteFile': { console.log('deleteFile clicked, id:', target.dataset.id); deleteFile(target.dataset.id); break; }
     }
   });
 
