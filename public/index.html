@@ -1287,11 +1287,11 @@ details[open] summary::before{transform:rotate(90deg)}
               <option value="cash" ${file?.type === 'cash' ? 'selected' : ''}>Cash</option>
             </select>
           </div>
-          <div class="field" id="bankFields" style="display:${file?.type === 'loan' ? 'block' : 'none'}">
-            <label class="field__label">Bank Name ${file?.type === 'loan' ? '*' : ''}</label>
+          <div class="field" id="bankFields" style="display:${!isEdit || file?.type === 'loan' ? 'block' : 'none'}">
+            <label class="field__label">Bank Name ${!isEdit || file?.type === 'loan' ? '*' : ''}</label>
             <input type="text" name="bank_name" class="input" value="${escapeHtml(file?.bank_name || '')}" maxlength="150">
           </div>
-          <div class="field" id="bankContactField" style="display:${file?.type === 'loan' ? 'block' : 'none'}">
+          <div class="field" id="bankContactField" style="display:${!isEdit || file?.type === 'loan' ? 'block' : 'none'}">
             <label class="field__label">Bank Contact ${file?.type === 'loan' ? '*' : ''}</label>
             <input type="text" name="bank_contact" class="input" value="${escapeHtml(file?.bank_contact || '')}" maxlength="150">
           </div>
