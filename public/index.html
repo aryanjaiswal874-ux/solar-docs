@@ -1355,8 +1355,9 @@ details[open] summary::before{transform:rotate(90deg)}
             console.log('Details array:', err.data.details);
             const detailMessages = err.data.details.map(d => {
               console.log('Detail item:', d);
-              const field = d.field || d.path || d.param || 'field';
-              const message = d.message || d.msg || d.error || d.reason || 'invalid';
+              // Handle different possible field names for validation errors
+              const field = d.field || d.path || d.param || d.property || d.key || 'field';
+              const message = d.message || d.msg || d.error || d.reason || d.description || 'invalid';
               return `${field}: ${message}`;
             }).join(', ');
             if (detailMessages) msg = detailMessages;
