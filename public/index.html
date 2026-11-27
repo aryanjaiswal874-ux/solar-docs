@@ -1274,6 +1274,37 @@ details[open] summary::before{transform:rotate(90deg)}
     });
   }
 
+  // Load stages for a file and populate stage select dropdown
+  async function loadStagesForFile(fileId) {
+    try {
+      const res = await apiGet('/files/' + fileId);
+      const file = res.file || res;
+      const type = file?.type || 'loan';
+
+      const stageKeys = type === 'loan'
+        ? ['docs', 'portal', 'bankfile', 'disb', 'bankverify', 'subsidy', 'site', 'material', 'install', 'meter', 'close']
+        : ['docs', 'portal', 'site', 'material', 'install', 'meter', 'close'];
+
+      const select = document.getElementById('stageSelect');
+      if (!select) return;
+
+      select.innerHTML = '<option value="">Select stage</option>';
+
+      const fileStages = res.stages || [];
+      for (const key of stageKeys) {
+        const stage = fileStages.find(s => s.stage_key === key);
+        const status = stage?.status || 'pending';
+        const label = key.charAt(0).toUpperCase() + key.slice(1);
+        const option = document.createElement('option');
+        option.value = key;
+        option.textContent = `${label} (${status})`;
+        select.appendChild(option);
+      }
+    } catch (e) {
+      console.error('Failed to load stages:', e);
+    }
+  }
+
   async function openFileModal(fileId = null) {
     console.log('openFileModal called, fileId:', fileId);
     const isEdit = !!fileId;
@@ -1282,6 +1313,7 @@ details[open] summary::before{transform:rotate(90deg)}
       const res = await apiGet('/files/' + fileId);
       file = res.file || res;
       console.log('Edit mode, file:', file);
+      await loadStagesForFile(fileId);
     }
 
     openModal(`
@@ -1327,6 +1359,25 @@ details[open] summary::before{transform:rotate(90deg)}
             <label class="field__label">Notes</label>
             <textarea name="notes" class="input" rows="3" maxlength="2000" placeholder="Notes">${escapeHtml(file?.notes || '')}</textarea>
           </div>
+          ${isEdit ? `
+          <div class="field">
+            <label class="field__label">Stage Status</label>
+            <div id="stageStatusContainer" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;">
+              <div style="width:100%;font-size:12px;color:var(--sage);margin-bottom:8px;">Update stage status:</div>
+              <div id="stageSelectContainer" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+                <select id="stageSelect" class="input select" style="flex:1;min-width:150px;"></select>
+                <select id="stageStatusSelect" class="input select" style="width:auto;">
+                  <option value="pending">⏸ Pending</option>
+                  <option value="in_progress">⏳ In Progress</option>
+                  <option value="done">✅ Done</option>
+                  <option value="stuck">⚠️ Stuck</option>
+                </select>
+                <input type="text" id="stageNote" class="input" placeholder="Note (optional)" style="flex:1;min-width:150px;">
+                <button type="button" id="updateStageBtn" class="btn btn--primary" style="height:38px;">Update</button>
+              </div>
+            </div>
+          </div>
+          ` : ''}
           <div class="modal__footer">
             <button type="button" class="btn btn--secondary" data-act="closeModal">Cancel</button>
             <button type="submit" class="btn btn--primary">${isEdit ? 'Save' : 'Create'}</button>
@@ -1344,6 +1395,31 @@ details[open] summary::before{transform:rotate(90deg)}
       bankFields.style.display = show ? 'block' : 'none';
       bankContactField.style.display = show ? 'block' : 'none';
     });
+
+    // Populate stage select for edit mode
+    if (isEdit) {
+      loadStagesForFile(fileId);
+    }
+
+    // Handle update stage button
+    const updateStageBtn = document.getElementById('updateStageBtn');
+    if (updateStageBtn) {
+      updateStageBtn.addEventListener('click', async () => {
+        const stageKey = document.getElementById('stageSelect').value;
+        const status = document.getElementById('stageStatusSelect').value;
+        const note = document.getElementById('stageNote').value;
+        if (!stageKey) { showToast('Select a stage', 'error'); return; }
+        const btn = document.getElementById('updateStageBtn');
+        btn.disabled = true; btn.textContent = 'Updating…';
+        try {
+          await apiPost('/updates', { file_id: fileId, stage_key: stageKey, update_date: new Date().toISOString().split('T')[0], note, status_after: status });
+          showToast('Stage updated', 'success');
+          loadStagesForFile(fileId);
+          renderView(state.view);
+        } catch (err) { showToast(err.message, 'error'); }
+        finally { document.getElementById('updateStageBtn').disabled = false; document.getElementById('updateStageBtn').textContent = 'Update'; }
+      });
+    }
 
     document.getElementById('fileForm').addEventListener('submit', async (e) => {
       e.preventDefault();
