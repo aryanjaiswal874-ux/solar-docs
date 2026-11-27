@@ -1,0 +1,36 @@
+services:
+  # Backend API Service
+  - type: web
+    name: solar-tracker-api
+    runtime: node
+    plan: free
+    region: singapore  # or oregon, frankfurt
+    buildCommand: npm install --omit=dev
+    startCommand: node src/server.js
+    healthCheckPath: /health/live
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false  # Set manually in Render dashboard
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CSRF_SECRET
+        generateValue: true
+      - key: CORS_ORIGIN
+        value: https://your-frontend.vercel.app  # Replace with your Vercel URL
+      - key: TZ_NAME
+        value: Asia/Kolkata
+      - key: LOG_LEVEL
+        value: info
+      - key: MAX_FILE_SIZE_MB
+        value: "10"
+    # Note: Free tier has no persistent disk
+    # Attachments/uploads will not persist across deploys
+    # For production, consider: Railway ($5), Fly.io, or Render paid plan with disk
+
+  # Optional: Cron job for daily backup (requires paid plan)
+  # - type: cron
+  #   name: daily-backup
+  #   schedule: "0 2 * * *"  # 2 AM daily
+  #   command: curl -X GET https://solar-tracker-api.onrender.com/api/backup -H "Authorization: Bearer $ADMIN_TOKEN"
