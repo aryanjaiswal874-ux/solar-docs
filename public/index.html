@@ -1352,7 +1352,11 @@ details[open] summary::before{transform:rotate(90deg)}
         if (err.data) {
           console.log('Error data:', err.data);
           if (err.data.details && Array.isArray(err.data.details)) {
-            msg = err.data.details.map(d => `${d.field}: ${d.message}`).join(', ');
+            console.log('Details array:', err.data.details);
+            msg = err.data.details.map(d => {
+              console.log('Detail item:', d);
+              return `${d.field}: ${d.message || d.msg || d.error || 'invalid'}`;
+            }).join(', ');
           } else if (err.data.details) {
             msg = JSON.stringify(err.data.details);
           } else if (err.data.error) {
