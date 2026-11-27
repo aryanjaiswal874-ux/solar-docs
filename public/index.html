@@ -1356,6 +1356,7 @@ details[open] summary::before{transform:rotate(90deg)}
           console.log('Error.data.details:', err.data.details);
           console.log('Error.data.details type:', typeof err.data.details);
           console.log('Error.data.details isArray:', Array.isArray(err.data.details));
+          console.log('Error.data.details length:', err.data.details ? err.data.details.length : 'N/A');
           if (err.data.details && Array.isArray(err.data.details) && err.data.details.length > 0) {
             console.log('Details array:', err.data.details);
             const detailMessages = err.data.details.map(d => {
