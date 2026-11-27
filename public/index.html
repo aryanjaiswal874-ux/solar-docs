@@ -1414,6 +1414,7 @@ details[open] summary::before{transform:rotate(90deg)}
         try {
           await apiPost('/updates', { file_id: fileId, stage_key: stageKey, update_date: new Date().toISOString().split('T')[0], note, status_after: status });
           showToast('Stage updated', 'success');
+          closeModal();
           loadStagesForFile(fileId);
           renderView(state.view);
         } catch (err) { showToast(err.message, 'error'); }
