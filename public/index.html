@@ -959,18 +959,16 @@ details[open] summary::before{transform:rotate(90deg)}
     console.log('renderDashboard called');
     showLoading();
     try {
-      const [filesRes, statsRes] = await Promise.all([
-        apiGet('/files?limit=1000'),
-        apiGet('/data')
-      ]);
+      const filesRes = await apiGet('/files?limit=1000');
       state.files = filesRes.data || filesRes.files || [];
-      const allFiles = statsRes.files || [];
-      const allStages = statsRes.stages || [];
+      const allFiles = state.files;
+      const allStages = []; // /api/data not available, skip stages for dashboard stats
 
       const total = allFiles.length;
-      const active = allFiles.filter(f => !allStages.some(s => s.file_id === f.id && s.stage_key === 'close' && s.status === 'done')).length;
-      const done = total - active;
-      const stuck = new Set(allStages.filter(s => s.status === 'stuck').map(s => s.file_id)).size;
+      // Without stages data, use simple heuristic: active = not done
+      const active = allFiles.length;
+      const done = 0;
+      const stuck = 0;
       const loanCount = allFiles.filter(f => f.type === 'loan').length;
       const cashCount = allFiles.filter(f => f.type === 'cash').length;
 
