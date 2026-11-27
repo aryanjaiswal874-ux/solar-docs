@@ -1190,7 +1190,8 @@ details[open] summary::before{transform:rotate(90deg)}
   }
 
   // ---- Modals ----
-  function openUserModal(userId = null) {
+  async function openUserModal(userId = null) {
+    if (!usersCache.length) await refreshUsersCache();
     const isEdit = !!userId;
     const user = userId ? usersCache.find(u => u.id === userId) : null;
 
@@ -1260,11 +1261,17 @@ details[open] summary::before{transform:rotate(90deg)}
   // ---- Helpers ----
   function escapeHtml(str) {
     if (!str) return '';
-    return String(str).replace(/[&<>"']/g, c => ({'&':'&','<':'<','>':'>','"':'"',"'":'''}[c]));
+    return String(str)
+      .replace(/&/g, '&')
+      .replace(/</g, '<')
+      .replace(/>/g, '>')
+      .replace(/"/g, '"')
+      .replace(/'/g, ''');
   }
 
   function debounce(fn, ms) {
-    let t; return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };
+    let t;
+    return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };
   }
 
   // ---- Event Delegation ----
@@ -1308,6 +1315,13 @@ details[open] summary::before{transform:rotate(90deg)}
 
   // ---- Init ----
   let usersCache = [];
+
+  async function refreshUsersCache() {
+    try {
+      const res = await apiGet('/users');
+      usersCache = res.data || res.users || [];
+    } catch (e) { usersCache = []; }
+  }
 
   async function init() {
     loadSession();
