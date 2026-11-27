@@ -863,6 +863,7 @@ details[open] summary::before{transform:rotate(90deg)}
     try { data = await res.json(); } catch (e) {}
 
     if (!res.ok) {
+      console.log('API Error Response:', res.status, data);
       const err = (data && data.error) || res.statusText || 'Request failed';
       const error = new Error(err);
       error.response = res;
@@ -1344,16 +1345,20 @@ details[open] summary::before{transform:rotate(90deg)}
         renderOverall();
       } catch (err) {
         console.error('File create error:', err);
+        console.error('Error keys:', Object.keys(err));
+        console.error('Error.data:', err.data);
         // Use already-parsed error data from apiFetch
         let msg = err.message;
         if (err.data) {
           console.log('Error data:', err.data);
-          if (err.data.details) {
+          if (err.data.details && Array.isArray(err.data.details)) {
             msg = err.data.details.map(d => `${d.field}: ${d.message}`).join(', ');
+          } else if (err.data.details) {
+            msg = JSON.stringify(err.data.details);
           } else if (err.data.error) {
             msg = err.data.error;
-          } else if (err.data.details && Array.isArray(err.data.details)) {
-            msg = err.data.details.map(d => `${d.field || 'field'}: ${d.message || d.msg || 'invalid'}`).join(', ');
+          } else {
+            msg = JSON.stringify(err.data);
           }
         }
         showToast(msg, 'error');
