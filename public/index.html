@@ -801,6 +801,14 @@ details[open] summary::before{transform:rotate(90deg)}
     return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
   }
 
+  function formatBytes(bytes) {
+    if (!bytes || bytes === 0) return '0 B';
+    const k = 1024;
+    const sizes = ['B', 'KB', 'MB', 'GB'];
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+  }
+
   function stageClass(status) {
     return { pending: 'stage-pending', in_progress: 'stage-progress', done: 'stage-done', stuck: 'stage-stuck' }[status] || 'stage-pending';
   }
@@ -1302,6 +1310,122 @@ details[open] summary::before{transform:rotate(90deg)}
       }
     } catch (e) {
       console.error('Failed to load stages:', e);
+    }
+  }
+
+  // View file modal - show file details, stages, updates, attachments
+  async function openViewModal(fileId) {
+    try {
+      const res = await apiGet('/files/' + fileId);
+      const file = res.file || res;
+      const stages = res.stages || [];
+      const updates = res.updates || [];
+      const attachments = res.attachments || [];
+
+      const type = file?.type || 'loan';
+      const stageKeys = type === 'loan'
+        ? ['docs', 'portal', 'bankfile', 'disb', 'bankverify', 'subsidy', 'site', 'material', 'install', 'meter', 'close']
+        : ['docs', 'portal', 'site', 'material', 'install', 'meter', 'close'];
+
+      // Generate stages HTML
+      let stagesHtml = '<div style="display:flex;flex-direction:column;gap:8px;">';
+      for (const key of stageKeys) {
+        const stage = stages.find(s => s.stage_key === key);
+        const status = stage?.status || 'pending';
+        const label = key.charAt(0).toUpperCase() + key.slice(1);
+        let badgeClass = 'badge--pending';
+        let icon = '';
+        if (status === 'done') { badgeClass = 'badge--done'; icon = '✅'; }
+        else if (status === 'in_progress') { badgeClass = 'badge--progress'; icon = '⏳'; }
+        else if (status === 'stuck') { badgeClass = 'badge--stuck'; icon = '⚠️'; }
+        else { badgeClass = 'badge--pending'; icon = '⏸️'; }
+        const updateDate = stage?.updated_at ? new Date(stage.updated_at).toLocaleDateString() : '-';
+        const updateBy = stage?.updated_by || '-';
+        stagesHtml += `
+          <div style="display:flex;align-items:center;gap:8px;padding:8px;background:var(--mist);border-radius:var(--radius);">
+            <span class="badge ${status === 'done' ? 'badge--done' : status === 'in_progress' ? 'badge--progress' : status === 'stuck' ? 'badge--stuck' : 'badge--pending'}" style="width:28px;">${icon}</span>
+            <span style="flex:1;font-weight:500;">${label}</span>
+            <span class="badge ${status === 'done' ? 'badge--done' : status === 'in_progress' ? 'badge--progress' : status === 'stuck' ? 'badge--stuck' : 'badge--pending'}">${status}</span>
+            <span style="font-size:12px;color:var(--sage);">${updateDate}</span>
+            <span style="font-size:12px;color:var(--sage);">${updateBy}</span>
+          </div>
+        `;
+      }
+      stagesHtml += '</div>';
+
+      // Generate updates HTML
+      let updatesHtml = '<div style="display:flex;flex-direction:column;gap:8px;max-height:300px;overflow-y:auto;">';
+      if (updates.length === 0) {
+        updatesHtml += '<div style="text-align:center;color:var(--sage);padding:16px;">No updates yet</div>';
+      } else {
+        updates.forEach(u => {
+          updatesHtml += `
+            <div style="padding:12px;background:var(--mist);border-radius:var(--radius);">
+              <div style="display:flex;gap:8px;align-items:center;margin-bottom:4px;">
+                <span class="badge ${u.stage_key === 'close' ? 'badge--done' : 'badge--pending'}">${u.stage_key.charAt(0).toUpperCase() + u.stage_key.slice(1)}</span>
+                <span class="badge ${u.status_after === 'done' ? 'badge--done' : u.status_after === 'in_progress' ? 'badge--progress' : u.status_after === 'stuck' ? 'badge--stuck' : 'badge--pending'}">${u.status_after}</span>
+                <span style="font-size:12px;color:var(--sage);">${new Date(u.update_date).toLocaleDateString()}</span>
+                <span style="font-size:12px;color:var(--sage);">${u.user_name || 'Unknown'}</span>
+              </div>
+              ${u.note ? `<div style="margin-left:28px;color:var(--ink-soft);font-size:13px;">${escapeHtml(u.note)}</div>` : ''}
+            </div>
+          `;
+        });
+      }
+      updatesHtml += '</div>';
+
+      // Generate attachments HTML
+      let attachmentsHtml = '<div style="display:flex;flex-direction:column;gap:8px;">';
+      if (attachments.length === 0) {
+        attachmentsHtml += '<div style="text-align:center;color:var(--sage);padding:16px;">No attachments</div>';
+      } else {
+        attachments.forEach(a => {
+          attachmentsHtml += `
+            <div style="display:flex;align-items:center;gap:12px;padding:12px;background:var(--mist);border-radius:var(--radius);">
+              <span style="font-weight:500;">${escapeHtml(a.original_name)}</span>
+              <span style="font-size:12px;color:var(--sage);">(${formatBytes(a.size_bytes)})</span>
+              <span style="font-size:12px;color:var(--sage);">${new Date(a.created_at).toLocaleDateString()}</span>
+              <button class="btn btn--ghost" onclick="window.open('${API}/attachments/${a.id}/download', '_blank')" style="padding:4px 12px;font-size:12px;">Download</button>
+            </div>
+          `;
+        });
+      }
+      attachmentsHtml += '</div>';
+
+      openModal(`
+        <div class="modal" style="max-width:900px;">
+          <div class="modal__head">
+            <h2 class="modal__title">${escapeHtml(file.customer_name)} (${file.type === 'loan' ? 'Loan' : 'Cash'})</h2>
+            <button class="modal__close" data-act="closeModal" aria-label="Close">✕</button>
+          </div>
+          <div class="modal__body" style="max-height:70vh;overflow-y:auto;">
+            <div style="margin-bottom:16px;padding:16px;background:var(--mist);border-radius:var(--radius);">
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;">
+                <div><span style="font-size:12px;color:var(--sage);">Customer</span><div style="font-weight:500;">${escapeHtml(file.customer_name)}</div></div>
+                <div><span style="font-size:12px;color:var(--sage);">Type</span><div><span class="badge ${file.type === 'loan' ? 'badge--loan' : 'badge--cash'}">${file.type}</span></div></div>
+                <div><span style="font-size:12px;color:var(--sage);">kW</span><div>${file.kw || '-'}</div></div>
+                <div><span style="font-size:12px;color:var(--sage);">Bank</span><div>${escapeHtml(file.bank_name || '-')}</div></div>
+                <div><span style="font-size:12px;color:var(--sage);">Created</span><div>${new Date(file.created_at).toLocaleDateString()}</div></div>
+              </div>
+            </div>
+            <div style="margin-bottom:16px;">
+              <h3 style="margin:0 0 12px;">Stages</h3>
+              ${stagesHtml}
+            </div>
+            <div style="margin-bottom:16px;">
+              <h3 style="margin:0 0 12px;">Updates</h3>
+              ${updatesHtml}
+            </div>
+            <div>
+              <h3 style="margin:0 0 12px;">Attachments</h3>
+              ${attachmentsHtml}
+            </div>
+          </div>
+        </div>
+      `);
+    } catch (e) {
+      console.error('Failed to open view modal:', e);
+      showToast('Failed to load file details', 'error');
     }
   }
 
