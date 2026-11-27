@@ -1415,6 +1415,11 @@ details[open] summary::before{transform:rotate(90deg)}
           await apiPost('/updates', { file_id: fileId, stage_key: stageKey, update_date: new Date().toISOString().split('T')[0], note, status_after: status });
           showToast('Stage updated', 'success');
           closeModal();
+          // Refresh stage badges in table
+          renderStageBadges(fileId).then(html => {
+            const badgeCell = document.querySelector(`tr[data-id="${fileId}"] td:nth-child(6)`);
+            if (badgeCell) badgeCell.innerHTML = html;
+          });
           loadStagesForFile(fileId);
           renderView(state.view);
         } catch (err) { showToast(err.message, 'error'); }
@@ -1537,7 +1542,7 @@ details[open] summary::before{transform:rotate(90deg)}
       case 'newfile': openFileModal(); break;
       case 'newupdate': showToast('Add update - implement'); break;
       case 'closeModal': closeModal(); break;
-      case 'viewFile': { console.log('viewFile clicked, id:', target.dataset.id); showToast('View file - implement'); break; }
+      case 'viewFile': { console.log('viewFile clicked, id:', target.dataset.id); openViewModal(target.dataset.id); break; }
       case 'editFile': { console.log('editFile clicked, id:', target.dataset.id); openFileModal(target.dataset.id); break; }
       case 'deleteFile': { console.log('deleteFile clicked, id:', target.dataset.id); deleteFile(target.dataset.id); break; }
     }
