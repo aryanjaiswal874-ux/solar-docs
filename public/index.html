@@ -1347,14 +1347,20 @@ details[open] summary::before{transform:rotate(90deg)}
         console.error('File create error:', err);
         console.error('Error keys:', Object.keys(err));
         console.error('Error.data:', err.data);
+        console.error('Error.data type:', typeof err.data);
+        console.error('Error.data keys:', err.data ? Object.keys(err.data) : 'none');
         // Use already-parsed error data from apiFetch
         let msg = err.message;
         if (err.data) {
           console.log('Error data:', err.data);
+          console.log('Error.data.details:', err.data.details);
+          console.log('Error.data.details type:', typeof err.data.details);
+          console.log('Error.data.details isArray:', Array.isArray(err.data.details));
           if (err.data.details && Array.isArray(err.data.details) && err.data.details.length > 0) {
             console.log('Details array:', err.data.details);
             const detailMessages = err.data.details.map(d => {
               console.log('Detail item:', d);
+              console.log('Detail item keys:', Object.keys(d));
               // Handle different possible field names for validation errors
               const field = d.field || d.path || d.param || d.property || d.key || 'field';
               const message = d.message || d.msg || d.error || d.reason || d.description || 'invalid';
