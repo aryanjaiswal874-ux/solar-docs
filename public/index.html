@@ -960,12 +960,13 @@ details[open] summary::before{transform:rotate(90deg)}
     showLoading();
     try {
       const filesRes = await apiGet('/files?limit=1000');
+      console.log('filesRes:', filesRes);
       state.files = filesRes.data || filesRes.files || [];
+      console.log('state.files:', state.files);
       const allFiles = state.files;
       const allStages = []; // /api/data not available, skip stages for dashboard stats
 
       const total = allFiles.length;
-      // Without stages data, use simple heuristic: active = not done
       const active = allFiles.length;
       const done = 0;
       const stuck = 0;
@@ -987,6 +988,7 @@ details[open] summary::before{transform:rotate(90deg)}
         </div>
       `);
     } catch (e) {
+      console.error('Error:', e);
       showError(e.message);
     }
   }
@@ -1048,6 +1050,7 @@ details[open] summary::before{transform:rotate(90deg)}
         if (state.filters.page < Math.ceil(pagination.total / pagination.limit)) { state.filters.page++; renderOverall(); }
       });
     } catch (e) {
+      console.error('Error:', e);
       showError(e.message);
     }
   }
@@ -1084,6 +1087,7 @@ details[open] summary::before{transform:rotate(90deg)}
         </div>
       `);
     } catch (e) {
+      console.error('Error:', e);
       showError(e.message);
     }
   }
@@ -1131,6 +1135,7 @@ details[open] summary::before{transform:rotate(90deg)}
       $$('[data-act="editUser"]').forEach(btn => btn.addEventListener('click', () => openUserModal(btn.dataset.id)));
       $$('[data-act="deleteUser"]').forEach(btn => btn.addEventListener('click', () => deleteUser(btn.dataset.id)));
     } catch (e) {
+      console.error('Error:', e);
       showError(e.message);
     }
   }
