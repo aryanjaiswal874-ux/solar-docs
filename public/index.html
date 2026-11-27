@@ -1297,11 +1297,20 @@ details[open] summary::before{transform:rotate(90deg)}
   els.ov.addEventListener('click', (e) => { if (e.target === els.ov) closeModal(); });
 
   // Login form
+  let isLoggingIn = false;
   els.loginForm.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (isLoggingIn) return;
+
     const email = $('#loginEmail').value.trim();
     const password = $('#loginPass').value;
     hide(els.loginErr);
+
+    const submitBtn = els.loginForm.querySelector('button[type="submit"]');
+    const originalBtnText = submitBtn.textContent;
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Signing in…';
+    isLoggingIn = true;
 
     try {
       console.log('Attempting login...');
@@ -1315,6 +1324,10 @@ details[open] summary::before{transform:rotate(90deg)}
       console.error('Login error:', err);
       show(els.loginErr);
       els.loginErr.textContent = err.message;
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = originalBtnText;
+      isLoggingIn = false;
     }
   });
 
