@@ -864,7 +864,10 @@ details[open] summary::before{transform:rotate(90deg)}
 
     if (!res.ok) {
       const err = (data && data.error) || res.statusText || 'Request failed';
-      throw new Error(err);
+      const error = new Error(err);
+      error.response = res;
+      error.data = data;
+      throw error;
     }
     return data;
   }
@@ -1341,7 +1344,19 @@ details[open] summary::before{transform:rotate(90deg)}
         renderOverall();
       } catch (err) {
         console.error('File create error:', err);
-        showToast(err.message, 'error');
+        // Try to get validation details from response
+        let msg = err.message;
+        if (err.response) {
+          try {
+            const body = await err.response.json();
+            if (body.details) {
+              msg = body.details.map(d => `${d.field}: ${d.message}`).join(', ');
+            } else if (body.error) {
+              msg = body.error;
+            }
+          } catch (e) {}
+        }
+        showToast(msg, 'error');
       } finally {
         const btn = form.querySelector('button[type="submit"]');
         btn.disabled = false;
