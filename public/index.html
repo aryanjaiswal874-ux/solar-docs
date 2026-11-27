@@ -1006,6 +1006,8 @@ details[open] summary::before{transform:rotate(90deg)}
       state.files = res.data || res.files || [];
       const pagination = res.pagination || { total: state.files.length, page: 1, limit: 50 };
 
+      const filesTableHtml = await renderFilesTable(state.files, pagination);
+
       setHTML(els.main, `
         <div class="toolbar">
           <div class="toolbar__search">
@@ -1025,7 +1027,7 @@ details[open] summary::before{transform:rotate(90deg)}
             </select>
           </div>
         </div>
-        ${renderFilesTable(state.files, pagination)}
+        ${filesTableHtml}
         <div class="toolbar toolbar__group" style="justify-content:center">
           <button class="btn btn--secondary" id="prevPage" ${pagination.page <= 1 ? 'disabled' : ''}>Previous</button>
           <span style="align-self:center">Page ${pagination.page} of ${Math.ceil(pagination.total / pagination.limit)}</span>
@@ -1146,10 +1148,11 @@ details[open] summary::before{transform:rotate(90deg)}
   }
 
   // ---- Files Table ----
-  function renderFilesTable(files, pagination, compact) {
+  async function renderFilesTable(files, pagination, compact) {
     if (!files.length) return '<div class="empty"><div class="empty__icon">📁</div><div class="empty__title">No files found</div></div>';
 
-    const stagesRes = apiGet('/data').then(r => r.stages || []).catch(() => []);
+    // Fetch stage badges for all files in parallel
+    const stageBadges = await Promise.all(files.map(f => renderStageBadges(f.id)));
 
     return `
       <div class="table-wrap">
@@ -1166,14 +1169,14 @@ details[open] summary::before{transform:rotate(90deg)}
             </tr>
           </thead>
           <tbody>
-            ${files.map(f => `
+            ${files.map((f, i) => `
               <tr data-id="${f.id}" style="cursor:pointer">
                 <td class="sticky" style="font-weight:500">${escapeHtml(f.customer_name)}</td>
                 <td>${escapeHtml(f.phone || '-')}</td>
                 <td><span class="badge ${f.type === 'loan' ? 'badge--loan' : 'badge--cash'}">${f.type}</span></td>
                 <td>${f.kw || '-'}</td>
                 <td>${escapeHtml(f.bank_name || '-')}</td>
-                <td>${renderStageBadges(f)}</td>
+                <td>${stageBadges[i]}</td>
                 <td>
                   <button class="btn btn--ghost" data-act="viewFile" data-id="${f.id}" style="padding:6px 10px;font-size:12px">View</button>
                   <button class="btn btn--ghost" data-act="editFile" data-id="${f.id}" style="padding:6px 10px;font-size:12px">Edit</button>
@@ -1194,9 +1197,34 @@ details[open] summary::before{transform:rotate(90deg)}
     `;
   }
 
-  function renderStageBadges(file) {
-    // This would need stages data; simplified for now
-    return '<span class="badge badge--pending">Loading…</span>';
+  async function renderStageBadges(fileId) {
+    try {
+      const stages = await apiGet('/files/' + fileId);
+      const fileStages = stages.stages || [];
+      if (!fileStages.length) return '<span class="badge badge--pending">No stages</span>';
+
+      const type = stages.file?.type || 'loan';
+      const stageKeys = (type === 'loan'
+        ? ['docs', 'portal', 'bankfile', 'disb', 'bankverify', 'subsidy', 'site', 'material', 'install', 'meter', 'close']
+        : ['docs', 'portal', 'site', 'material', 'install', 'meter', 'close']);
+
+      let html = '<div style="display:flex;flex-wrap:wrap;gap:4px;">';
+      for (const key of stageKeys) {
+        const stage = fileStages.find(s => s.stage_key === key);
+        const status = stage?.status || 'pending';
+        const label = key.charAt(0).toUpperCase() + key.slice(1);
+        let badgeClass = 'badge--pending';
+        let icon = '';
+        if (status === 'done') { badgeClass = 'badge--done'; icon = '✓'; }
+        else if (status === 'in_progress') { badgeClass = 'badge--progress'; icon = '⟳'; }
+        else if (status === 'stuck') { badgeClass = 'badge--stuck'; icon = '⚠'; }
+        html += `<span class="badge ${badgeClass}" style="font-size:10px;padding:2px 6px;" title="${label}: ${status}">${icon} ${label.charAt(0)}</span>`;
+      }
+      html += '</div>';
+      return html;
+    } catch (e) {
+      return '<span class="badge badge--pending">Error</span>';
+    }
   }
 
   // ---- Modals ----
