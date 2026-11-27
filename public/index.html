@@ -744,6 +744,591 @@ details[open] summary::before{transform:rotate(90deg)}
 
   <div id="ov" class="overlay" role="dialog" aria-modal="true" aria-labelledby="modalTitle"></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-</div>
+
+<script>
+// ===== Solar File Tracker - Frontend Application =====
+(function() {
+  'use strict';
+
+  // ---- Config ----
+  const API_BASE = (typeof VITE_API_URL !== 'undefined' ? VITE_API_URL : '') || 'https://solar-tracker-api.onrender.com';
+  const API = API_BASE + '/api';
+
+  // ---- State ----
+  let state = {
+    token: null,
+    user: null,
+    csrfToken: null,
+    view: 'dash',
+    files: [],
+    stages: [],
+    updates: [],
+    filters: { q: '', type: 'all', state: 'active', page: 1, limit: 50 },
+    pendingRequest: false
+  };
+
+  // ---- DOM Refs ----
+  const els = {
+    login: document.getElementById('login'),
+    app: document.getElementById('app'),
+    loginForm: document.getElementById('loginForm'),
+    loginErr: document.getElementById('loginErr'),
+    who: document.getElementById('who'),
+    banner: document.getElementById('banner'),
+    main: document.getElementById('main'),
+    ov: document.getElementById('ov'),
+    toast: document.getElementById('toast'),
+    fab: document.getElementById('fab'),
+    navItems: document.querySelectorAll('[data-act="nav"]'),
+    navTeam: document.getElementById('navteam')
+  };
+
+  // ---- Utils ----
+  function $(sel, ctx = document) { return ctx.querySelector(sel); }
+  function $$(sel, ctx = document) { return Array.from(ctx.querySelectorAll(sel)); }
+  function show(el) { el.hidden = false; }
+  function hide(el) { el.hidden = true; }
+  function setText(el, text) { el.textContent = text; }
+  function setHTML(el, html) { el.innerHTML = html; }
+  function addClass(el, cls) { el.classList.add(cls); }
+  function removeClass(el, cls) { el.classList.remove(cls); }
+  function toggleClass(el, cls, force) { el.classList.toggle(cls, force); }
+
+  function formatDate(dateStr) {
+    if (!dateStr) return '-';
+    const d = new Date(dateStr + 'T00:00:00');
+    return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  }
+
+  function stageClass(status) {
+    return { pending: 'stage-pending', in_progress: 'stage-progress', done: 'stage-done', stuck: 'stage-stuck' }[status] || 'stage-pending';
+  }
+
+  function badgeClass(status) {
+    return { pending: 'badge--pending', in_progress: 'badge--progress', done: 'badge--done', stuck: 'badge--stuck' }[status] || 'badge--pending';
+  }
+
+  // ---- Toast ----
+  function showToast(msg, type = 'info') {
+    const t = els.toast;
+    t.textContent = msg;
+    t.className = 'toast toast--show';
+    if (type === 'error') addClass(t, 'toast--error');
+    else if (type === 'success') addClass(t, 'toast--success');
+    else if (type === 'warning') addClass(t, 'toast--warning');
+    clearTimeout(t._hideTimer);
+    t._hideTimer = setTimeout(() => { t.classList.remove('toast--show'); }, 4000);
+  }
+
+  // ---- Modal ----
+  function openModal(html) {
+    els.ov.innerHTML = html;
+    addClass(els.ov, 'overlay--open');
+    const modal = els.ov.querySelector('.modal');
+    if (modal) {
+      modal.focus();
+      const firstInput = modal.querySelector('input, select, textarea');
+      if (firstInput) firstInput.focus();
+    }
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeModal() {
+    removeClass(els.ov, 'overlay--open');
+    document.body.style.overflow = '';
+  }
+
+  // ---- API Helpers ----
+  async function apiFetch(path, options = {}) {
+    const headers = {
+      'Content-Type': 'application/json',
+      ...options.headers
+    };
+    if (state.token) headers.Authorization = 'Bearer ' + state.token;
+    if (state.csrfToken && ['POST', 'PUT', 'PATCH', 'DELETE'].includes((options.method || 'GET').toUpperCase())) {
+      headers['x-csrf-token'] = state.csrfToken;
+    }
+
+    const res = await fetch(API + path, {
+      ...options,
+      headers,
+      credentials: 'include'
+    });
+
+    const newCsrf = res.headers.get('x-csrf-token');
+    if (newCsrf) state.csrfToken = newCsrf;
+
+    let data = null;
+    try { data = await res.json(); } catch (e) {}
+
+    if (!res.ok) {
+      const err = (data && data.error) || res.statusText || 'Request failed';
+      throw new Error(err);
+    }
+    return data;
+  }
+
+  async function apiGet(path) { return apiFetch(path); }
+  async function apiPost(path, body) { return apiFetch(path, { method: 'POST', body: JSON.stringify(body) }); }
+  async function apiPatch(path, body) { return apiFetch(path, { method: 'PATCH', body: JSON.stringify(body) }); }
+  async function apiDelete(path) { return apiFetch(path, { method: 'DELETE' }); }
+
+  // ---- Auth ----
+  function loadSession() {
+    const token = localStorage.getItem('sft_token');
+    const user = localStorage.getItem('sft_user');
+    if (token && user) {
+      state.token = token;
+      state.user = JSON.parse(user);
+    }
+  }
+
+  function saveSession() {
+    if (state.token) localStorage.setItem('sft_token', state.token);
+    else localStorage.removeItem('sft_token');
+    if (state.user) localStorage.setItem('sft_user', JSON.stringify(state.user));
+    else localStorage.removeItem('sft_user');
+  }
+
+  function clearSession() {
+    state.token = null;
+    state.user = null;
+    state.csrfToken = null;
+    localStorage.removeItem('sft_token');
+    localStorage.removeItem('sft_user');
+  }
+
+  async function doLogin(email, password) {
+    const data = await apiPost('/auth/login', { email, password });
+    state.token = data.token;
+    state.user = data.user;
+    saveSession();
+    return data;
+  }
+
+  function doLogout() {
+    clearSession();
+    showApp(false);
+  }
+
+  // ---- UI State ----
+  function showApp(show) {
+    if (show) {
+      hide(els.login);
+      show(els.app);
+      els.who.textContent = state.user?.name + ' (' + state.user?.role + ')';
+      if (state.user?.role === 'admin') show(els.navTeam);
+      else hide(els.navTeam);
+      renderView(state.view);
+    } else {
+      show(els.login);
+      hide(els.app);
+    }
+  }
+
+  // ---- Rendering ----
+  function setActiveNav(view) {
+    state.view = view;
+    $$('[data-act="nav"]').forEach(a => {
+      toggleClass(a, 'nav__item--active', a.dataset.v === view);
+      a.setAttribute('aria-selected', a.dataset.v === view);
+    });
+  }
+
+  function renderView(view) {
+    setActiveNav(view);
+    switch (view) {
+      case 'dash': renderDashboard(); break;
+      case 'overall': renderOverall(); break;
+      case 'date': renderByDate(); break;
+      case 'team': renderTeam(); break;
+    }
+  }
+
+  function showLoading() {
+    setHTML(els.main, '<div class="empty"><div class="empty__icon">⏳</div><div class="empty__title">Loading…</div></div>');
+  }
+
+  function showError(msg) {
+    setHTML(els.main, '<div class="empty"><div class="empty__icon">⚠️</div><div class="empty__title">Error</div><div class="empty__desc">' + msg + '</div></div>');
+  }
+
+  // ---- Dashboard ----
+  async function renderDashboard() {
+    showLoading();
+    try {
+      const [filesRes, statsRes] = await Promise.all([
+        apiGet('/files?limit=1000'),
+        apiGet('/data')
+      ]);
+      state.files = filesRes.data || filesRes.files || [];
+      const allFiles = statsRes.files || [];
+      const allStages = statsRes.stages || [];
+
+      const total = allFiles.length;
+      const active = allFiles.filter(f => !allStages.some(s => s.file_id === f.id && s.stage_key === 'close' && s.status === 'done')).length;
+      const done = total - active;
+      const stuck = new Set(allStages.filter(s => s.status === 'stuck').map(s => s.file_id)).size;
+      const loanCount = allFiles.filter(f => f.type === 'loan').length;
+      const cashCount = allFiles.filter(f => f.type === 'cash').length;
+
+      setHTML(els.main, `
+        <div class="cards-grid">
+          <div class="stat-card" style="--card-accent: var(--sun)"><b>${total}</b><span>Total Files</span></div>
+          <div class="stat-card" style="--card-accent: var(--success)"><b>${active}</b><span>Active</span></div>
+          <div class="stat-card" style="--card-accent: var(--info)"><b>${done}</b><span>Completed</span></div>
+          <div class="stat-card" style="--card-accent: var(--danger)"><b>${stuck}</b><span>Stuck</span></div>
+          <div class="stat-card" style="--card-accent: var(--sky)"><b>${loanCount}</b><span>Loan</span></div>
+          <div class="stat-card" style="--card-accent: var(--sun)"><b>${cashCount}</b><span>Cash</span></div>
+        </div>
+        <div class="panel">
+          <h3 class="panel__head">Recent Files</h3>
+          ${renderFilesTable(state.files.slice(0, 10))}
+        </div>
+      `);
+    } catch (e) {
+      showError(e.message);
+    }
+  }
+
+  // ---- Overall ----
+  async function renderOverall() {
+    showLoading();
+    try {
+      const res = await apiGet('/files?' + new URLSearchParams(state.filters));
+      state.files = res.data || res.files || [];
+      const pagination = res.pagination || { total: state.files.length, page: 1, limit: 50 };
+
+      setHTML(els.main, `
+        <div class="toolbar">
+          <div class="toolbar__search">
+            <input type="search" id="searchInput" class="input" placeholder="Search name, phone, bank, address…" value="${escapeHtml(state.filters.q)}">
+          </div>
+          <div class="toolbar__group">
+            <select id="typeFilter" class="input select" style="width:auto">
+              <option value="all" ${state.filters.type === 'all' ? 'selected' : ''}>All Types</option>
+              <option value="loan" ${state.filters.type === 'loan' ? 'selected' : ''}>Loan</option>
+              <option value="cash" ${state.filters.cash === 'cash' ? 'selected' : ''}>Cash</option>
+            </select>
+            <select id="stateFilter" class="input select" style="width:auto">
+              <option value="active" ${state.filters.state === 'active' ? 'selected' : ''}>Active</option>
+              <option value="done" ${state.filters.state === 'done' ? 'selected' : ''}>Completed</option>
+              <option value="stuck" ${state.filters.state === 'stuck' ? 'selected' : ''}>Stuck</option>
+              <option value="all" ${state.filters.state === 'all' ? 'selected' : ''}>All</option>
+            </select>
+          </div>
+        </div>
+        ${renderFilesTable(state.files, pagination)}
+        <div class="toolbar toolbar__group" style="justify-content:center">
+          <button class="btn btn--secondary" id="prevPage" ${pagination.page <= 1 ? 'disabled' : ''}>Previous</button>
+          <span style="align-self:center">Page ${pagination.page} of ${Math.ceil(pagination.total / pagination.limit)}</span>
+          <button class="btn btn--secondary" id="nextPage" ${pagination.page >= Math.ceil(pagination.total / pagination.limit) ? 'disabled' : ''}>Next</button>
+        </div>
+      `);
+
+      $('#searchInput').addEventListener('input', debounce(() => {
+        state.filters.q = $('#searchInput').value;
+        state.filters.page = 1;
+        renderOverall();
+      }, 300));
+      $('#typeFilter').addEventListener('change', () => {
+        state.filters.type = $('#typeFilter').value;
+        state.filters.page = 1;
+        renderOverall();
+      });
+      $('#stateFilter').addEventListener('change', () => {
+        state.filters.state = $('#stateFilter').value;
+        state.filters.page = 1;
+        renderOverall();
+      });
+      $('#prevPage').addEventListener('click', () => {
+        if (state.filters.page > 1) { state.filters.page--; renderOverall(); }
+      });
+      $('#nextPage').addEventListener('click', () => {
+        if (state.filters.page < Math.ceil(pagination.total / pagination.limit)) { state.filters.page++; renderOverall(); }
+      });
+    } catch (e) {
+      showError(e.message);
+    }
+  }
+
+  // ---- By Date ----
+  async function renderByDate() {
+    showLoading();
+    try {
+      const res = await apiGet('/files?limit=1000');
+      state.files = res.data || res.files || [];
+
+      // Group by created date
+      const grouped = {};
+      state.files.forEach(f => {
+        const date = f.created_at.split('T')[0];
+        if (!grouped[date]) grouped[date] = [];
+        grouped[date].push(f);
+      });
+
+      const dates = Object.keys(grouped).sort().reverse();
+
+      setHTML(els.main, `
+        <div class="panel">
+          <h3 class="panel__head">Files by Date</h3>
+          ${dates.length === 0 ? '<div class="empty"><div class="empty__icon">📅</div><div class="empty__title">No files yet</div></div>' : dates.map(d => `
+            <details class="row" style="border-bottom:1px solid var(--line);padding:12px 0;cursor:pointer" open>
+              <summary style="display:flex;align-items:center;gap:12px;font-weight:600;font-size:15px">
+                <span>${formatDate(d)}</span>
+                <span class="badge" style="background:var(--mist);color:var(--sage)">${grouped[d].length} files</span>
+              </summary>
+              <div style="margin-top:12px;padding-left:4px">${renderFilesTable(grouped[d], null, true)}</div>
+            </details>
+          `).join('')}
+        </div>
+      `);
+    } catch (e) {
+      showError(e.message);
+    }
+  }
+
+  // ---- Team (Admin) ----
+  async function renderTeam() {
+    if (state.user?.role !== 'admin') { showError('Admin only'); return; }
+    showLoading();
+    try {
+      const res = await apiGet('/users');
+      const users = res.data || res.users || [];
+
+      setHTML(els.main, `
+        <div class="toolbar">
+          <button class="btn btn--primary" id="addUserBtn">+ Add Member</button>
+        </div>
+        <div class="panel">
+          <h3 class="panel__head">Team Members</h3>
+          <div class="table-wrap">
+            <table class="table">
+              <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Created</th><th style="width:100px">Actions</th></tr></thead>
+              <tbody>
+                ${users.map(u => `
+                  <tr data-id="${u.id}">
+                    <td>${escapeHtml(u.name)}</td>
+                    <td>${escapeHtml(u.email)}</td>
+                    <td><span class="badge ${u.role === 'admin' ? 'badge--loan' : 'badge--pending'}">${u.role}</span></td>
+                    <td><span class="badge ${u.active ? 'badge--done' : 'badge--pending'}">${u.active ? 'Active' : 'Inactive'}</span></td>
+                    <td>${formatDate(u.created_at)}</td>
+                    <td>
+                      ${u.id !== state.user.id ? `
+                        <button class="btn btn--ghost" data-act="editUser" data-id="${u.id}" style="padding:6px 10px;font-size:12px">Edit</button>
+                        <button class="btn btn--ghost btn--danger" data-act="deleteUser" data-id="${u.id}" style="padding:6px 10px;font-size:12px">Delete</button>
+                      ` : '<span class="badge badge--pending">You</span>'}
+                    </td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `);
+
+      $('#addUserBtn').addEventListener('click', () => openUserModal());
+      $$('[data-act="editUser"]').forEach(btn => btn.addEventListener('click', () => openUserModal(btn.dataset.id)));
+      $$('[data-act="deleteUser"]').forEach(btn => btn.addEventListener('click', () => deleteUser(btn.dataset.id)));
+    } catch (e) {
+      showError(e.message);
+    }
+  }
+
+  // ---- Files Table ----
+  function renderFilesTable(files, pagination, compact) {
+    if (!files.length) return '<div class="empty"><div class="empty__icon">📁</div><div class="empty__title">No files found</div></div>';
+
+    const stagesRes = apiGet('/data').then(r => r.stages || []).catch(() => []);
+
+    return `
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th class="sticky">Customer</th>
+              <th>Phone</th>
+              <th>Type</th>
+              <th>kW</th>
+              <th>Bank</th>
+              <th>Stages</th>
+              <th style="width:100px">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${files.map(f => `
+              <tr data-id="${f.id}" style="cursor:pointer">
+                <td class="sticky" style="font-weight:500">${escapeHtml(f.customer_name)}</td>
+                <td>${escapeHtml(f.phone || '-')}</td>
+                <td><span class="badge ${f.type === 'loan' ? 'badge--loan' : 'badge--cash'}">${f.type}</span></td>
+                <td>${f.kw || '-'}</td>
+                <td>${escapeHtml(f.bank_name || '-')}</td>
+                <td>${renderStageBadges(f)}</td>
+                <td>
+                  <button class="btn btn--ghost" data-act="viewFile" data-id="${f.id}" style="padding:6px 10px;font-size:12px">View</button>
+                  <button class="btn btn--ghost" data-act="editFile" data-id="${f.id}" style="padding:6px 10px;font-size:12px">Edit</button>
+                  <button class="btn btn--ghost btn--danger" data-act="deleteFile" data-id="${f.id}" style="padding:6px 10px;font-size:12px">Del</button>
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+      ${pagination ? `
+        <div class="toolbar toolbar__group" style="justify-content:center">
+          <button class="btn btn--secondary" id="prevPage" ${pagination.page <= 1 ? 'disabled' : ''}>Previous</button>
+          <span style="align-self:center">Page ${pagination.page} of ${Math.ceil(pagination.total / pagination.limit)}</span>
+          <button class="btn btn--secondary" id="nextPage" ${pagination.page >= Math.ceil(pagination.total / pagination.limit) ? 'disabled' : ''}>Next</button>
+        </div>
+      ` : ''}
+    `;
+  }
+
+  function renderStageBadges(file) {
+    // This would need stages data; simplified for now
+    return '<span class="badge badge--pending">Loading…</span>';
+  }
+
+  // ---- Modals ----
+  function openUserModal(userId = null) {
+    const isEdit = !!userId;
+    const user = userId ? usersCache.find(u => u.id === userId) : null;
+
+    openModal(`
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="userModalTitle">
+        <div class="modal__head">
+          <h2 id="userModalTitle" class="modal__title">${isEdit ? 'Edit Member' : 'Add Member'}</h2>
+          <button class="modal__close" data-act="closeModal" aria-label="Close">✕</button>
+        </div>
+        <form id="userForm" class="modal__body">
+          <input type="hidden" name="id" value="${escapeHtml(user?.id || '')}">
+          <div class="field"><label class="field__label">Name</label><input type="text" name="name" class="input" value="${escapeHtml(user?.name || '')}" required></div>
+          <div class="field"><label class="field__label">Email</label><input type="email" name="email" class="input" value="${escapeHtml(user?.email || '')}" required></div>
+          <div class="field"><label class="field__label">${isEdit ? 'New Password (leave blank to keep)' : 'Password'}</label><input type="password" name="password" class="input" ${isEdit ? '' : 'required'} placeholder="${isEdit ? '••••••••' : 'Enter password'}"></div>
+          <div class="field"><label class="field__label">Role</label><select name="role" class="input select"><option value="member" ${user?.role !== 'admin' ? 'selected' : ''}>Member</option><option value="admin" ${user?.role === 'admin' ? 'selected' : ''}>Admin</option></select></div>
+          <div class="field"><label class="field__label">Active</label><select name="active" class="input select"><option value="1" ${user?.active !== false ? 'selected' : ''}>Yes</option><option value="0" ${user?.active === false ? 'selected' : ''}>No</option></select></div>
+          <div class="modal__footer"><button type="button" class="btn btn--secondary" data-act="closeModal">Cancel</button><button type="submit" class="btn btn--primary">${isEdit ? 'Save' : 'Create'}</button></div>
+        </form>
+      </div>
+    `);
+
+    $('#userForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const data = Object.fromEntries(fd);
+      data.active = data.active === '1';
+      delete data.id;
+
+      try {
+        if (isEdit) {
+          await apiPatch('/users/' + userId, data);
+          showToast('Member updated', 'success');
+        } else {
+          await apiPost('/users', data);
+          showToast('Member added', 'success');
+        }
+        closeModal();
+        renderTeam();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+  }
+
+  function openFileModal(fileId = null) {
+    // Similar pattern for file create/edit
+  }
+
+  async function deleteUser(id) {
+    if (!confirm('Delete this member?')) return;
+    try {
+      await apiDelete('/users/' + id);
+      showToast('Member deleted', 'success');
+      renderTeam();
+    } catch (err) { showToast(err.message, 'error'); }
+  }
+
+  async function deleteFile(id) {
+    if (!confirm('Delete this file?')) return;
+    try {
+      await apiDelete('/files/' + id);
+      showToast('File deleted', 'success');
+      renderOverall();
+    } catch (err) { showToast(err.message, 'error'); }
+  }
+
+  // ---- Helpers ----
+  function escapeHtml(str) {
+    if (!str) return '';
+    return String(str).replace(/[&<>"']/g, c => ({'&':'&','<':'<','>':'>','"':'"',"'":'''}[c]));
+  }
+
+  function debounce(fn, ms) {
+    let t; return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };
+  }
+
+  // ---- Event Delegation ----
+  document.addEventListener('click', async (e) => {
+    const target = e.target.closest('[data-act]');
+    if (!target) return;
+    const act = target.dataset.act;
+
+    switch (act) {
+      case 'nav': renderView(target.dataset.v); break;
+      case 'refresh': renderView(state.view); break;
+      case 'logout': doLogout(); break;
+      case 'newfile': openFileModal(); break;
+      case 'newupdate': showToast('Add update - implement'); break;
+      case 'closeModal': closeModal(); break;
+      case 'viewFile': showToast('View file - implement'); break;
+      case 'editFile': openFileModal(target.dataset.id); break;
+      case 'deleteFile': deleteFile(target.dataset.id); break;
+    }
+  });
+
+  // Overlay click to close
+  els.ov.addEventListener('click', (e) => { if (e.target === els.ov) closeModal(); });
+
+  // Login form
+  els.loginForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email = $('#loginEmail').value.trim();
+    const password = $('#loginPass').value;
+    hide(els.loginErr);
+
+    try {
+      await doLogin(email, password);
+      showApp(true);
+      showToast('Welcome, ' + state.user.name, 'success');
+    } catch (err) {
+      show(els.loginErr);
+      els.loginErr.textContent = err.message;
+    }
+  });
+
+  // ---- Init ----
+  let usersCache = [];
+
+  async function init() {
+    loadSession();
+    if (state.token) {
+      try {
+        // Verify token still valid
+        const me = await apiGet('/auth/me');
+        state.user = me.user;
+        saveSession();
+        showApp(true);
+      } catch (e) {
+        clearSession();
+        showApp(false);
+      }
+    } else {
+      showApp(false);
+    }
+  }
+
+  init();
+})();
+</script>
 </body>
 </html>
