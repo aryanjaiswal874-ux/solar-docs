@@ -912,8 +912,8 @@ details[open] summary::before{transform:rotate(90deg)}
   }
 
   // ---- UI State ----
-  function showApp(show) {
-    if (show) {
+  function showApp(shouldShow) {
+    if (shouldShow) {
       hide(els.login);
       show(els.app);
       els.who.textContent = state.user?.name + ' (' + state.user?.role + ')';
