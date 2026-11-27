@@ -913,6 +913,7 @@ details[open] summary::before{transform:rotate(90deg)}
 
   // ---- UI State ----
   function showApp(shouldShow) {
+    console.log('showApp called with:', shouldShow, 'login el:', els.login, 'app el:', els.app);
     if (shouldShow) {
       hide(els.login);
       show(els.app);
@@ -955,6 +956,7 @@ details[open] summary::before{transform:rotate(90deg)}
 
   // ---- Dashboard ----
   async function renderDashboard() {
+    console.log('renderDashboard called');
     showLoading();
     try {
       const [filesRes, statsRes] = await Promise.all([
@@ -1304,10 +1306,15 @@ details[open] summary::before{transform:rotate(90deg)}
     hide(els.loginErr);
 
     try {
+      console.log('Attempting login...');
       await doLogin(email, password);
+      console.log('Login successful, user:', state.user);
+      console.log('Calling showApp(true)');
       showApp(true);
+      console.log('showApp called');
       showToast('Welcome, ' + state.user.name, 'success');
     } catch (err) {
+      console.error('Login error:', err);
       show(els.loginErr);
       els.loginErr.textContent = err.message;
     }
