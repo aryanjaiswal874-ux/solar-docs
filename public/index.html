@@ -1348,13 +1348,20 @@ details[open] summary::before{transform:rotate(90deg)}
         let msg = err.message;
         if (err.response) {
           try {
+            console.log('Error response status:', err.response.status);
+            console.log('Error response headers:', err.response.headers);
             const body = await err.response.json();
+            console.log('Error response body:', body);
             if (body.details) {
               msg = body.details.map(d => `${d.field}: ${d.message}`).join(', ');
             } else if (body.error) {
               msg = body.error;
+            } else if (body.details && Array.isArray(body.details)) {
+              msg = body.details.map(d => `${d.field || 'field'}: ${d.message || d.msg || 'invalid'}`).join(', ');
             }
-          } catch (e) {}
+          } catch (e) {
+            console.error('Error parsing validation response:', e);
+          }
         }
         showToast(msg, 'error');
       } finally {
