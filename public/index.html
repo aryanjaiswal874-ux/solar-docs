@@ -1592,7 +1592,7 @@ details[open] summary::before{transform:rotate(90deg)}
       .replace(/</g, '<')
       .replace(/>/g, '>')
       .replace(/"/g, '"')
-      .replace(/'/g, ''');
+      .replace(/'/g, '&' + '#39;');
   }
 
   function debounce(fn, ms) {
